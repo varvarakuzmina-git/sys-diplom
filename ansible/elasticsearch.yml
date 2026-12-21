@@ -1,0 +1,71 @@
+---
+- name: Install and run Elasticsearch in Docker
+  hosts: elastic
+  become: yes
+  vars:
+    es_version: "8.15.0"
+  tasks:
+    - name: Install prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - python3-docker
+        state: present
+        update_cache: yes
+
+    - name: Add Docker GPG key
+      shell: |
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+        chmod a+r /etc/apt/keyrings/docker.asc
+      args:
+        executable: /bin/bash
+
+    - name: Add Docker apt repository
+      shell: |
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+      args:
+        executable: /bin/bash
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker is running and enabled
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Set vm.max_map_count
+      sysctl:
+        name: vm.max_map_count
+        value: '262144'
+        state: present
+        reload: yes
+
+    - name: Check if elasticsearch container exists
+      shell: docker ps -a -q -f name=elasticsearch
+      register: es_container
+      changed_when: false
+
+    - name: Run Elasticsearch container
+      shell: |
+        docker run -d --name elasticsearch --restart unless-stopped \
+          -p 9200:9200 -p 9300:9300 \
+          -e discovery.type=single-node \
+          -e xpack.security.enabled=false \
+          -e ES_JAVA_OPTS="-Xms512m -Xmx512m" \
+          -v es_data:/usr/share/elasticsearch/data \
+          docker.elastic.co/elasticsearch/elasticsearch:{{ es_version }}
+      when: es_container.stdout == ""
+      args:
+        executable: /bin/bash

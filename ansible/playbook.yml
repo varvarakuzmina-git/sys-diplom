@@ -1,0 +1,32 @@
+---
+- name: Install and configure Nginx web servers
+  hosts: web
+  become: yes
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Remove default nginx page
+      file:
+        path: /var/www/html/index.nginx-debian.html
+        state: absent
+
+    - name: Copy static website files
+      copy:
+        src: files/
+        dest: /var/www/html/
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Ensure nginx is running and enabled
+      service:
+        name: nginx
+        state: started
+        enabled: yes

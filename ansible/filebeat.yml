@@ -1,0 +1,106 @@
+---
+- name: Install and configure Filebeat on web servers
+  hosts: web
+  become: yes
+  vars:
+    fb_version: "8.15.0"
+    elastic_ip: "10.10.20.21"
+  tasks:
+    - name: Install prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+        state: present
+        update_cache: yes
+
+    - name: Add Docker GPG key
+      shell: |
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+        chmod a+r /etc/apt/keyrings/docker.asc
+      args:
+        executable: /bin/bash
+
+    - name: Add Docker apt repository
+      shell: |
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+      args:
+        executable: /bin/bash
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker is running and enabled
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Create /etc/filebeat directory
+      file:
+        path: /etc/filebeat
+        state: directory
+        mode: '0755'
+
+    - name: Copy filebeat.yml configuration
+      copy:
+        dest: /etc/filebeat/filebeat.yml
+        mode: '0644'
+        content: |
+          filebeat.inputs:
+            - type: filestream
+              id: nginx-access
+              enabled: true
+              paths:
+                - /var/log/nginx/access.log
+
+            - type: filestream
+              id: nginx-error
+              enabled: true
+              paths:
+                - /var/log/nginx/error.log
+
+          filebeat.config.modules:
+            path: ${path.config}/modules.d/*.yml
+            reload.enabled: false
+
+          setup.template.settings:
+            index.number_of_shards: 1
+
+          setup.ilm.enabled: false
+          setup.template.name: "nginx-logs"
+          setup.template.pattern: "nginx-logs-*"
+
+          output.elasticsearch:
+            hosts: ["http://{{ elastic_ip }}:9200"]
+            index: "nginx-logs-%{+yyyy.MM.dd}"
+
+    - name: Check if filebeat container exists
+      shell: docker ps -a -q -f name=filebeat
+      register: fb_container
+      changed_when: false
+
+    - name: Remove old filebeat container
+      shell: docker rm -f filebeat
+      when: fb_container.stdout != ""
+      args:
+        executable: /bin/bash
+
+    - name: Run Filebeat container
+      shell: |
+        docker run -d --name filebeat --restart unless-stopped --user=root \
+          -v /etc/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro \
+          -v /var/log/nginx:/var/log/nginx:ro \
+          -v filebeat_data:/usr/share/filebeat/data \
+          docker.elastic.co/beats/filebeat:{{ fb_version }}
+      args:
+        executable: /bin/bash

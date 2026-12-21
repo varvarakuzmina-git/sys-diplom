@@ -1,0 +1,153 @@
+---
+- name: Install and configure Zabbix Server
+  hosts: zabbix_server
+  become: yes
+  vars:
+    zabbix_db_name: zabbix
+    zabbix_db_user: zabbix
+    zabbix_db_password: zabbix
+  tasks:
+    - name: Install prerequisites
+      apt:
+        name:
+          - wget
+          - gnupg
+          - lsb-release
+          - ca-certificates
+          - python3-pymysql
+        state: present
+        update_cache: yes
+
+    - name: Download Zabbix release package
+      get_url:
+        url: https://repo.zabbix.com/zabbix/7.0/ubuntu/pool/main/z/zabbix-release/zabbix-release_7.0-2+ubuntu22.04_all.deb
+        dest: /tmp/zabbix-release.deb
+        mode: '0644'
+
+    - name: Install Zabbix release package
+      apt:
+        deb: /tmp/zabbix-release.deb
+
+    - name: Update apt cache after adding repo
+      apt:
+        update_cache: yes
+
+    - name: Install Zabbix server, frontend, agent and MySQL
+      apt:
+        name:
+          - mysql-server
+          - zabbix-server-mysql
+          - zabbix-frontend-php
+          - zabbix-apache-conf
+          - zabbix-sql-scripts
+          - zabbix-agent
+        state: present
+
+    - name: Start and enable MySQL
+      service:
+        name: mysql
+        state: started
+        enabled: yes
+
+    - name: Create Zabbix database
+      shell: mysql -e "CREATE DATABASE IF NOT EXISTS {{ zabbix_db_name }} CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;"
+      args:
+        executable: /bin/bash
+
+    - name: Create Zabbix DB user and grant privileges
+      shell: |
+        mysql -e "CREATE USER IF NOT EXISTS '{{ zabbix_db_user }}'@'localhost' IDENTIFIED BY '{{ zabbix_db_password }}';"
+        mysql -e "GRANT ALL PRIVILEGES ON {{ zabbix_db_name }}.* TO '{{ zabbix_db_user }}'@'localhost';"
+        mysql -e "FLUSH PRIVILEGES;"
+      args:
+        executable: /bin/bash
+
+    - name: Allow stored functions for schema import
+      shell: mysql -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+      args:
+        executable: /bin/bash
+
+    - name: Check if Zabbix schema already imported
+      stat:
+        path: /var/lib/mysql/{{ zabbix_db_name }}/users.ibd
+      register: zabbix_schema_check
+
+    - name: Import Zabbix initial schema
+      shell: zcat /usr/share/zabbix-sql-scripts/mysql/server.sql.gz | mysql -u{{ zabbix_db_user }} -p{{ zabbix_db_password }} {{ zabbix_db_name }}
+      args:
+        executable: /bin/bash
+      when: not zabbix_schema_check.stat.exists
+
+    - name: Disable log_bin_trust_function_creators after import
+      shell: mysql -e "SET GLOBAL log_bin_trust_function_creators = 0;"
+      args:
+        executable: /bin/bash
+
+    - name: Configure zabbix_server.conf DB settings
+      lineinfile:
+        path: /etc/zabbix/zabbix_server.conf
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+      loop:
+        - { key: "DBName", value: "{{ zabbix_db_name }}" }
+        - { key: "DBUser", value: "{{ zabbix_db_user }}" }
+        - { key: "DBPassword", value: "{{ zabbix_db_password }}" }
+
+    - name: Configure PHP timezone and limits for Zabbix frontend
+      lineinfile:
+        path: /etc/php/8.1/apache2/php.ini
+        regexp: '^;?\s*{{ item.key }}\s*='
+        line: '{{ item.key }} = {{ item.value }}'
+      loop:
+        - { key: "max_execution_time", value: "300" }
+        - { key: "memory_limit", value: "128M" }
+        - { key: "post_max_size", value: "16M" }
+        - { key: "upload_max_filesize", value: "2M" }
+        - { key: "max_input_vars", value: "10000" }
+        - { key: "max_input_time", value: "300" }
+        - { key: "date.timezone", value: "Europe/Moscow" }
+
+    - name: Ensure Zabbix web config directory exists
+      file:
+        path: /etc/zabbix/web
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Create Zabbix frontend configuration
+      copy:
+        dest: /etc/zabbix/web/zabbix.conf.php
+        content: |
+          <?php
+          global $DB;
+          $DB['TYPE']     = 'MYSQL';
+          $DB['SERVER']   = 'localhost';
+          $DB['PORT']     = '0';
+          $DB['DATABASE'] = '{{ zabbix_db_name }}';
+          $DB['USER']     = '{{ zabbix_db_user }}';
+          $DB['PASSWORD'] = '{{ zabbix_db_password }}';
+          $DB['SCHEMA']   = '';
+          $ZBX_SERVER      = 'localhost';
+          $ZBX_SERVER_PORT = '10051';
+          $ZBX_SERVER_NAME = 'Zabbix Diploma';
+          $IMAGE_FORMAT_DEFAULT = IMAGE_FORMAT_PNG;
+          ?>
+        owner: www-data
+        group: www-data
+        mode: '0640'
+
+    - name: Enable Zabbix Apache configuration
+      command: a2enconf zabbix
+      args:
+        creates: /etc/apache2/conf-enabled/zabbix.conf
+
+    - name: Restart and enable Zabbix server, agent, and Apache
+      service:
+        name: "{{ item }}"
+        state: restarted
+        enabled: yes
+      loop:
+        - zabbix-server
+        - zabbix-agent
+        - apache2

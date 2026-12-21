@@ -1,0 +1,61 @@
+---
+- name: Install and run Kibana in Docker
+  hosts: kibana
+  become: yes
+  vars:
+    kibana_version: "8.15.0"
+    elastic_ip: "10.10.20.21"
+  tasks:
+    - name: Install prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+        state: present
+        update_cache: yes
+
+    - name: Add Docker GPG key
+      shell: |
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+        chmod a+r /etc/apt/keyrings/docker.asc
+      args:
+        executable: /bin/bash
+
+    - name: Add Docker apt repository
+      shell: |
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+      args:
+        executable: /bin/bash
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker is running and enabled
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Check if kibana container exists
+      shell: docker ps -a -q -f name=kibana
+      register: kibana_container
+      changed_when: false
+
+    - name: Run Kibana container
+      shell: |
+        docker run -d --name kibana --restart unless-stopped \
+          -p 5601:5601 \
+          -e ELASTICSEARCH_HOSTS=http://{{ elastic_ip }}:9200 \
+          docker.elastic.co/kibana/kibana:{{ kibana_version }}
+      when: kibana_container.stdout == ""
+      args:
+        executable: /bin/bash
