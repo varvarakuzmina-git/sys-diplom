@@ -195,7 +195,7 @@
 
 ### 12. Zabbix Latest data с метриками HTTP-сценариев
 
-![12_zabbix_latest_data](screenshots/12_zabbix_latest_data.png)
+![12_zabbix_web_scenarios](screenshots/12_zabbix_web_scenarios.png)
 
 ### 13. Триггер HTTP response time too high
 
@@ -203,7 +203,9 @@
 
 ### 14. USE-дашборд Zabbix (CPU, RAM, Disk, Network, HTTP)
 
-![14_zabbix_use_dashboard](screenshots/14_zabbix_use_dashboard.png)
+![14_part1](screenshots/14_part1.png)
+
+![14_part2](screenshots/14_part2.png)
 
 #### Детализация графиков USE-дашборда:
 
