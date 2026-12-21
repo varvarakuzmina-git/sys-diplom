@@ -209,15 +209,15 @@
 
 #### Детализация графиков USE-дашборда:
 
-![14a_zabbix_cpu](screenshots/14a_zabbix_cpu.png)
+![14a_zabbix_widget_cpu](screenshots/14a_zabbix_widget_cpu.png)
 
-![14b_zabbix_ram](screenshots/14b_zabbix_ram.png)
+![14b_zabbix_widget_ram](screenshots/14b_zabbix_widget_ram.png)
 
-![14c_zabbix_disk](screenshots/14c_zabbix_disk.png)
+![14c_zabbix_widget_disk](screenshots/14c_zabbix_widget_disk.png)
 
-![14d_zabbix_network](screenshots/14d_zabbix_network.png)
+![14d_zabbix_widget_network](screenshots/14d_zabbix_widget_network.png)
 
-![14e_zabbix_http](screenshots/14e_zabbix_http.png)
+![14e_zabbix_widget_http](screenshots/14e_zabbix_widget_http.png)
 
 ### 15. Terraform apply: создание ВМ Elasticsearch и Kibana
 
