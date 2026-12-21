@@ -193,7 +193,7 @@
 
 ![11_zabbix_hosts_available](screenshots/11_zabbix_hosts_available.png)
 
-### 12. Zabbix Latest data с метриками HTTP-сценариев
+### 12. Zabbix Web scenarios (HTTP-проверки)
 
 ![12_zabbix_web_scenarios](screenshots/12_zabbix_web_scenarios.png)
 
